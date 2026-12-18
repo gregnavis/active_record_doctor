@@ -1,3 +1,8 @@
+# Next version
+
+* Fixed a false positive in `unindexed_foreign_keys` for foreign keys at
+  the start of composite expression indexes.
+
 # Version 2.1.0
 
 * New detector: `unused_tables` detects tables that are not referenced by any

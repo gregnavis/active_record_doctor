@@ -54,13 +54,28 @@ module ActiveRecordDoctor
 
       def indexed?(table, column)
         connection.indexes(table).any? do |index|
-          index.columns.first == column.name
+          index_covers?(index, column.name)
         end
       end
 
       def indexed_as_polymorphic?(table, column)
         connection.indexes(table).any? do |index|
-          index.columns[0, 2] == [type_column_name(column), column.name]
+          index_covers?(index, type_column_name(column), column.name)
+        end
+      end
+
+      # For expression indexes, Active Record returns columns as a string.
+      # Only the leading columns matter for foreign key lookups.
+      def index_covers?(index, *names)
+        columns = index.columns
+        return columns.first(names.size) == names unless columns.is_a?(String)
+        return false if index.where
+        return false if index.respond_to?(:valid?) && !index.valid?
+
+        keys = columns.split(",", names.size + 1)
+        names.each_with_index.all? do |name, position|
+          key = keys[position]&.strip
+          key == name || key == connection.quote_column_name(name)
         end
       end
 

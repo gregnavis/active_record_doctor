@@ -81,6 +81,77 @@ class ActiveRecordDoctor::Detectors::UnindexedForeignKeysTest < Minitest::Test
     refute_problems
   end
 
+  def test_foreign_key_leading_an_expression_index_is_not_reported
+    skip unless ActiveRecord::Base.connection.supports_expression_index?
+
+    Context.create_table(:users) do |t|
+      t.integer :company_id
+      t.string :email
+      t.index "company_id, (lower(email))", unique: true, name: "users_lookup"
+    end
+
+    refute_problems
+  end
+
+  def test_polymorphic_foreign_key_leading_an_expression_index_is_not_reported
+    skip unless ActiveRecord::Base.connection.supports_expression_index?
+
+    Context.create_table(:notes) do |t|
+      t.string :notable_type
+      t.integer :notable_id
+      t.string :title
+      t.index "notable_type, notable_id, (lower(title))", name: "notes_lookup"
+    end
+
+    refute_problems
+  end
+
+  def test_foreign_key_after_an_expression_is_reported
+    skip unless ActiveRecord::Base.connection.supports_expression_index?
+
+    Context.create_table(:users) do |t|
+      t.integer :company_id
+      t.string :email
+      t.index "(lower(email)), company_id", name: "users_lookup"
+    end
+
+    assert_problems(<<~OUTPUT)
+      add an index on users(company_id) - foreign keys are often used in database lookups and should be indexed for performance reasons
+    OUTPUT
+  end
+
+  def test_foreign_key_leading_a_partial_expression_index_is_reported
+    require_partial_indexes!
+
+    Context.create_table(:users) do |t|
+      t.integer :company_id
+      t.string :email
+      t.index "company_id, lower(email)", where: "email IS NOT NULL", name: "users_lookup"
+    end
+
+    assert_problems(<<~OUTPUT)
+      add an index on users(company_id) - foreign keys are often used in database lookups and should be indexed for performance reasons
+    OUTPUT
+  end
+
+  def test_foreign_key_leading_an_invalid_expression_index_is_reported
+    skip unless ActiveRecord::ConnectionAdapters::IndexDefinition.method_defined?(:valid?)
+
+    Context.create_table(:users) do |t|
+      t.integer :company_id
+      t.string :email
+    end
+
+    index = ActiveRecord::ConnectionAdapters::IndexDefinition.new(
+      "users", "users_lookup", true, "company_id, lower(email)", valid: false
+    )
+    ActiveRecord::Base.connection.stub(:indexes, [index]) do
+      assert_problems(<<~OUTPUT)
+        add an index on users(company_id) - foreign keys are often used in database lookups and should be indexed for performance reasons
+      OUTPUT
+    end
+  end
+
   def test_foreign_key_is_a_primary_key_not_reported
     Context.create_table(:parents)
     Context.create_table(:children, primary_key: :parent_id)
