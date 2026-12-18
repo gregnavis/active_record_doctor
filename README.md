@@ -188,6 +188,10 @@ end
 
 ### Indexing Unindexed Foreign Keys
 
+An index on `(company_id, lower(email))` covers lookups by `company_id`.
+The detector recognizes the leading foreign key even when later index
+columns are expressions.
+
 Foreign keys should be indexed unless it's proven ineffective. However, Rails
 makes it easy to create an unindexed foreign key. Active Record Doctor can
 automatically generate database migrations that add the missing indexes. It's a
